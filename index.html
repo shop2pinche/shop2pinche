@@ -24,7 +24,7 @@
       position: sticky; top: 0; z-index: 10;
     }
     .logo { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px; color: var(--accent); }
-    .nav-btns { display: flex; gap: 0.75rem; align-items: center; }
+    .nav-btns { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
     button {
       cursor: pointer; border: none; border-radius: 8px; padding: 0.6rem 1rem;
       font-weight: 600; font-size: 0.9rem; transition: 0.15s;
@@ -40,14 +40,21 @@
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
       padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem;
+      min-width: 0; overflow: hidden; position: relative;
     }
-    .card img { width: 100%; height: 170px; object-fit: cover; border-radius: 8px; background: #222; }
+    .card-media { position: relative; }
+    .card img { width: 100%; height: 170px; object-fit: cover; border-radius: 8px; background: #222; display: block; }
+    .out-ribbon {
+      position: absolute; top: 0.6rem; left: 0.6rem;
+      background: rgba(239, 68, 68, 0.92); color: #fff;
+      font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 6px;
+    }
     .price { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
     .stock { font-size: 0.85rem; color: var(--muted); }
     .stock.low { color: #f59e0b; }
     .stock.out { color: var(--danger); font-weight: 600; }
     input, textarea, select {
-      width: 100%; padding: 0.65rem 0.8rem; border-radius: 8px;
+      width: 100%; max-width: 100%; padding: 0.65rem 0.8rem; border-radius: 8px;
       border: 1px solid var(--border); background: #0b0d11; color: var(--text); font-size: 0.92rem;
     }
     select option:disabled { color: #6b7280; background: #181b22; }
@@ -59,10 +66,10 @@
       padding: 1.25rem; margin-top: 1.5rem;
     }
     .cart-row {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 0.6rem 0; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+      padding: 0.7rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap;
     }
-    .qty-controls { display: flex; gap: 0.5rem; align-items: center; }
+    .qty-controls { display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap; }
     .toast {
       position: fixed; bottom: 1.5rem; right: 1.5rem; padding: 0.9rem 1.2rem;
       border-radius: 10px; background: var(--accent); color: #052e16; font-weight: 700;
@@ -72,8 +79,13 @@
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
     th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); }
-    .badge { padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; background: #1e3a2f; color: var(--accent); }
+    .badge { padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; background: #1e3a2f; color: var(--accent); display: inline-block; }
+    .badge-pending { padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; background: #3b2f13; color: #fbbf24; display: inline-block; }
     .flavor-hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+    .admin-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+    .admin-tab.active { background: var(--accent); color: #052e16; }
+    .admin-toolbar { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; margin-top: 0.9rem; }
+    .action-stack { display: flex; flex-direction: column; gap: 0.35rem; }
   </style>
 </head>
 <body>
@@ -83,7 +95,7 @@
   <div class="nav-btns">
     <button class="btn-secondary" onclick="showView('shop')">Boutique</button>
     <button class="btn-primary" onclick="showView('cart')">Panier (<span id="cart-count">0</span>)</button>
-    <button class="btn-secondary" onclick="showView('admin')">Admin</button>
+    <button id="admin-nav-btn" class="btn-secondary hidden" onclick="showView('admin')">Admin</button>
   </div>
 </header>
 
@@ -114,8 +126,8 @@
           <input type="tel" id="cust-phone" required placeholder="Ex : 06 12 34 56 78" />
         </div>
         <div class="field">
-          <label>Jour maximum de livraison souhaité *</label>
-          <input type="date" id="cust-date" required />
+          <label>Jour maximum de livraison souhaité (facultatif)</label>
+          <input type="date" id="cust-date" />
         </div>
         <div class="field">
           <label>Note / Adresse / Précisions (optionnel)</label>
@@ -146,13 +158,52 @@
     </div>
 
     <div id="admin-dashboard" class="hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
         <h2>Panneau Admin — shop2pinche</h2>
         <button class="btn-secondary" onclick="logoutAdmin()">Déconnexion</button>
       </div>
 
-      <!-- Ajouter un produit -->
-      <div class="admin-panel">
+      <div class="admin-tabs">
+        <button class="btn-secondary admin-tab active" id="tab-btn-pending" onclick="showAdminTab('pending')">
+          Commande en cours (<span id="pending-count">0</span>)
+        </button>
+        <button class="btn-secondary admin-tab" id="tab-btn-products" onclick="showAdminTab('products')">
+          Produits &amp; stocks
+        </button>
+        <button class="btn-secondary admin-tab" id="tab-btn-orders" onclick="showAdminTab('orders')">
+          Historique commandes
+        </button>
+      </div>
+
+      <div class="admin-toolbar">
+        <input
+          type="search"
+          id="order-search"
+          placeholder="Rechercher une commande (client, téléphone, goût, note)..."
+          style="max-width:420px;"
+          oninput="renderOrdersTables()"
+        />
+        <span id="order-sync-hint" style="color:var(--muted); font-size:0.82rem;"></span>
+      </div>
+
+      <!-- ONGLET COMMANDE EN COURS -->
+      <div id="admin-tab-pending" class="admin-panel">
+        <h3>Commandes en cours (non traitées)</h3>
+        <p style="color:var(--muted); font-size:0.85rem; margin-top:0.25rem;">
+          Cliquez sur « Marquer traitée » une fois la commande préparée ou livrée.
+        </p>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Client</th><th>Tél</th><th>Livraison max</th><th>Articles</th><th>Note</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="admin-pending-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ONGLET PRODUITS & STOCKS -->
+      <div id="admin-tab-products" class="admin-panel hidden">
         <h3>Ajouter un produit</h3>
         <form id="add-product-form" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0.75rem; margin-top:0.75rem;">
           <input type="text" id="prod-name" placeholder="Nom du produit" required />
@@ -161,14 +212,11 @@
           <input type="url" id="prod-img" placeholder="URL de l'image (optionnel)" />
           <input type="text" id="prod-desc" placeholder="Description courte" />
           <button type="submit" class="btn-primary">+ Ajouter</button>
-          <textarea id="prod-options" rows="2" style="grid-column: 1 / -1;" placeholder="Goûts et stock par goût (ex: Cherimoya Grapefruit Berries 🍈🍊🫐:5, JNR VC Boost ⚡:3, Mi Amor ❤️:0)"></textarea>
+          <textarea id="prod-options" rows="3" style="grid-column: 1 / -1;" placeholder="Goûts et stock par goût (1 par ligne ou séparés par virgule) : Cherimoya Grapefruit Berries 🍈🍊🫐:5, JNR VC Boost ⚡:3"></textarea>
         </form>
         <p class="flavor-hint">Mets <b>:0</b> après un goût pour qu'il soit affiché mais impossible à sélectionner (en rupture).</p>
-      </div>
 
-      <!-- Gérer les stocks -->
-      <div class="admin-panel">
-        <h3>Gestion des stocks en temps réel</h3>
+        <h3 style="margin-top:1.5rem;">Gestion des stocks en temps réel</h3>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -179,13 +227,13 @@
         </div>
       </div>
 
-      <!-- Liste des commandes -->
-      <div class="admin-panel">
-        <h3>Commandes reçues</h3>
+      <!-- ONGLET HISTORIQUE COMMANDES -->
+      <div id="admin-tab-orders" class="admin-panel hidden">
+        <h3>Toutes les commandes reçues</h3>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Date</th><th>Client</th><th>Tél</th><th>Livraison max</th><th>Articles</th><th>Note</th></tr>
+              <tr><th>Date</th><th>Client</th><th>Tél</th><th>Livraison max</th><th>Articles</th><th>Note</th><th>Statut</th></tr>
             </thead>
             <tbody id="admin-orders-body"></tbody>
           </table>
@@ -200,45 +248,136 @@
 <script>
   const SUPABASE_URL = "https://qfsgjxcrvontfmmnotxg.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_irdbTq3wHvRE0PrEDj7DQA_SGKms8ia";
+  const ADMIN_ACCESS_KEY = "vrainegro31"; // Change ce code par le tien
 
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   let products = [];
-  let cart = {}; // key: productId::option -> { product_id, option, quantity }
+  let adminOrders = [];
+  let cart = {};
+  let isSubmittingOrder = false;
+  let hasDbStatusColumn = true;
+  const PROCESSED_STORAGE_KEY = "shop2pinche_processed_orders_v1";
 
-  // Transforme "Goût A:5, Goût B:0" en [{ name: "Goût A", stock: 5 }, { name: "Goût B", stock: 0 }]
+  function hasAdminUrlAccess() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("admin") === ADMIN_ACCESS_KEY;
+  }
+
+  function applyAdminVisibility() {
+    const btn = document.getElementById("admin-nav-btn");
+    if (!btn) return;
+    btn.classList.toggle("hidden", !hasAdminUrlAccess());
+  }
+
+  function getProcessedOrderIds() {
+    try {
+      const raw = localStorage.getItem(PROCESSED_STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function setLocalProcessed(orderId, processed) {
+    const set = getProcessedOrderIds();
+    if (processed) set.add(String(orderId));
+    else set.delete(String(orderId));
+    localStorage.setItem(PROCESSED_STORAGE_KEY, JSON.stringify([...set]));
+  }
+
+  function isOrderProcessed(order) {
+    if (hasDbStatusColumn && typeof order.status === "string") {
+      return order.status === "processed";
+    }
+    return getProcessedOrderIds().has(String(order.id));
+  }
+
+  async function setOrderStatus(orderId, nextStatus) {
+    const isProcessed = nextStatus === "processed";
+    setLocalProcessed(orderId, isProcessed);
+
+    const target = adminOrders.find(o => String(o.id) === String(orderId));
+    if (target) target.status = nextStatus;
+
+    if (hasDbStatusColumn) {
+      const { error } = await sb.from("orders").update({ status: nextStatus }).eq("id", orderId);
+      if (error) {
+        hasDbStatusColumn = false;
+        console.warn("Colonne orders.status absente, repli localStorage :", error.message);
+      }
+    }
+
+    renderOrdersTables();
+    toast(isProcessed ? "Commande marquée comme traitée" : "Commande remise en cours");
+  }
+
+  function normalizePhone(raw) {
+    return (raw || "").replace(/[^\d+]/g, "").trim();
+  }
+
+  function escapeAttr(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function parseOptions(optionsStr, fallbackStock = 0) {
     if (!optionsStr || !optionsStr.trim()) return [];
-    return optionsStr.split(",").map(raw => {
-      const part = raw.trim();
-      if (!part) return null;
-      const lastColon = part.lastIndexOf(":");
-      if (lastColon !== -1) {
-        const name = part.slice(0, lastColon).trim();
-        const st = parseInt(part.slice(lastColon + 1).trim(), 10);
-        return { name, stock: isNaN(st) ? fallbackStock : Math.max(0, st) };
-      }
-      return { name: part, stock: fallbackStock };
-    }).filter(Boolean);
+    return optionsStr
+      .split(/[\n,]+/)
+      .map(raw => raw.trim())
+      .filter(Boolean)
+      .map(part => {
+        const lastColon = part.lastIndexOf(":");
+        if (lastColon !== -1) {
+          const name = part.slice(0, lastColon).trim();
+          const st = parseInt(part.slice(lastColon + 1).trim(), 10);
+          return { name, stock: isNaN(st) ? fallbackStock : Math.max(0, st) };
+        }
+        return { name: part, stock: fallbackStock };
+      });
   }
 
   function formatOptions(optsArr) {
     return optsArr.map(o => `${o.name}:${o.stock}`).join(", ");
   }
 
+  function getAvailableStockForItem(prod, optionName) {
+    const opts = parseOptions(prod.options, prod.stock);
+    if (opts.length > 0) {
+      const found = opts.find(o => o.name === optionName);
+      return found ? found.stock : 0;
+    }
+    return Math.max(0, Number(prod.stock) || 0);
+  }
+
   function toast(msg, isError = false) {
     const el = document.getElementById("toast");
     el.textContent = msg;
     el.className = isError ? "toast error" : "toast";
-    setTimeout(() => el.classList.add("hidden"), 3500);
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 3500);
   }
 
   function showView(name) {
+    if (name === "admin" && !hasAdminUrlAccess()) {
+      name = "shop";
+    }
     ["shop", "cart", "admin"].forEach(v => {
       document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
     });
     if (name === "cart") renderCart();
     if (name === "admin") checkAdminSession();
+  }
+
+  function showAdminTab(tab) {
+    ["pending", "products", "orders"].forEach(t => {
+      document.getElementById("admin-tab-" + t).classList.toggle("hidden", t !== tab);
+      document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+    });
   }
 
   async function loadProducts() {
@@ -268,7 +407,7 @@
       const opts = parseOptions(p.options, p.stock);
       const hasOptions = opts.length > 0;
       const availableOpts = opts.filter(o => o.stock > 0);
-      const allOut = hasOptions ? availableOpts.length === 0 : p.stock === 0;
+      const allOut = hasOptions ? availableOpts.length === 0 : p.stock <= 0;
 
       const effectiveStock = hasOptions
         ? opts.reduce((s, o) => s + o.stock, 0)
@@ -284,8 +423,7 @@
                <option value="" disabled selected>-- Sélectionner un goût --</option>
                ${opts.map(o => {
                  const isOut = o.stock <= 0;
-                 const safeVal = o.name.replace(/"/g, "&quot;");
-                 return `<option value="${safeVal}" ${isOut ? "disabled" : ""}>
+                 return `<option value="${escapeAttr(o.name)}" ${isOut ? "disabled" : ""}>
                    ${o.name} ${isOut ? "— (Rupture de stock)" : `(${o.stock} dispo)`}
                  </option>`;
                }).join("")}
@@ -293,9 +431,16 @@
            </div>`
         : "";
 
+      const mediaHtml = p.image_url
+        ? `<div class="card-media">
+             <img src="${escapeAttr(p.image_url)}" alt="${escapeAttr(p.name)}" />
+             ${allOut ? `<span class="out-ribbon">Rupture</span>` : ""}
+           </div>`
+        : (allOut ? `<div><span class="badge-pending">Rupture</span></div>` : "");
+
       return `
         <div class="card">
-          ${p.image_url ? `<img src="${p.image_url}" alt="${p.name}" />` : ""}
+          ${mediaHtml}
           <h3>${p.name}</h3>
           <p style="color:var(--muted); font-size:0.88rem;">${p.description || ""}</p>
           <div class="price">${Number(p.price).toFixed(2)} €</div>
@@ -322,33 +467,20 @@
       if (!chosenOption) {
         return toast("Choisis un goût disponible dans le menu !", true);
       }
-      const optObj = opts.find(o => o.name === chosenOption);
-      if (!optObj || optObj.stock <= 0) {
-        return toast("Ce goût est en rupture de stock", true);
-      }
-      const cartKey = `${productId}::${chosenOption}`;
-      const currentInCart = cart[cartKey] ? cart[cartKey].quantity : 0;
-      if (currentInCart >= optObj.stock) {
-        return toast(`Stock max atteint pour ${chosenOption}`, true);
-      }
-      if (!cart[cartKey]) {
-        cart[cartKey] = { product_id: productId, option: chosenOption, quantity: 1 };
-      } else {
-        cart[cartKey].quantity += 1;
-      }
-    } else {
-      const cartKey = productId;
-      const currentQty = cart[cartKey] ? cart[cartKey].quantity : 0;
-      if (currentQty >= prod.stock) {
-        return toast("Stock maximum atteint pour ce produit", true);
-      }
-      if (!cart[cartKey]) {
-        cart[cartKey] = { product_id: productId, option: "", quantity: 1 };
-      } else {
-        cart[cartKey].quantity += 1;
-      }
     }
 
+    const maxStock = getAvailableStockForItem(prod, chosenOption);
+    if (maxStock <= 0) {
+      return toast(chosenOption ? "Ce goût est en rupture de stock" : "Produit en rupture de stock", true);
+    }
+
+    const cartKey = chosenOption ? `${productId}::${chosenOption}` : productId;
+    const currentInCart = cart[cartKey] ? cart[cartKey].quantity : 0;
+    if (currentInCart >= maxStock) {
+      return toast(chosenOption ? `Stock max atteint pour ${chosenOption}` : "Stock maximum atteint", true);
+    }
+
+    cart[cartKey] = { product_id: productId, option: chosenOption, quantity: currentInCart + 1 };
     updateCartCount();
     const label = chosenOption ? `${prod.name} (${chosenOption})` : prod.name;
     toast(`${label} ajouté au panier`);
@@ -364,19 +496,22 @@
     if (next <= 0) {
       delete cart[cartKey];
     } else {
-      if (item.option) {
-        const opts = parseOptions(prod.options, prod.stock);
-        const optObj = opts.find(o => o.name === item.option);
-        if (delta > 0 && optObj && next > optObj.stock) {
-          return toast("Stock insuffisant pour ce goût", true);
-        }
-      } else if (delta > 0 && next > prod.stock) {
-        return toast("Stock insuffisant", true);
+      const maxStock = getAvailableStockForItem(prod, item.option);
+      if (delta > 0 && next > maxStock) {
+        return toast(item.option ? `Stock max atteint pour ${item.option}` : "Stock insuffisant", true);
       }
       item.quantity = next;
     }
     updateCartCount();
     renderCart();
+  }
+
+  function removeCartItem(cartKey) {
+    if (!cart[cartKey]) return;
+    delete cart[cartKey];
+    updateCartCount();
+    renderCart();
+    toast("Article retiré du panier");
   }
 
   function updateCartCount() {
@@ -408,10 +543,11 @@
             <span style="color:var(--muted); font-size:0.85rem;">${Number(p.price).toFixed(2)} € / unité</span>
           </div>
           <div class="qty-controls">
-            <button class="btn-secondary" onclick="changeCartQty('${safeKey}', -1)">-</button>
+            <button type="button" class="btn-secondary" onclick="changeCartQty('${safeKey}', -1)">-</button>
             <span>${item.quantity}</span>
-            <button class="btn-secondary" onclick="changeCartQty('${safeKey}', 1)">+</button>
-            <strong style="margin-left:0.5rem;">${sub.toFixed(2)} €</strong>
+            <button type="button" class="btn-secondary" onclick="changeCartQty('${safeKey}', 1)">+</button>
+            <strong style="margin:0 0.4rem;">${sub.toFixed(2)} €</strong>
+            <button type="button" class="btn-danger" style="padding:0.45rem 0.7rem; font-size:0.8rem;" onclick="removeCartItem('${safeKey}')">Suppr.</button>
           </div>
         </div>
       `;
@@ -421,16 +557,24 @@
 
   document.getElementById("order-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (isSubmittingOrder) return;
+
     const itemsList = Object.values(cart);
     if (itemsList.length === 0) return toast("Votre panier est vide", true);
 
+    const customer_name = document.getElementById("cust-name").value.trim();
+    const customer_phone = normalizePhone(document.getElementById("cust-phone").value);
+    if (customer_phone.replace(/\D/g, "").length < 6) {
+      return toast("Entre un numéro de téléphone valide", true);
+    }
+
+    isSubmittingOrder = true;
     const btn = document.getElementById("submit-order-btn");
     btn.disabled = true;
     btn.textContent = "Envoi en cours...";
 
-    const customer_name = document.getElementById("cust-name").value.trim();
-    const customer_phone = document.getElementById("cust-phone").value.trim();
-    const delivery_deadline = document.getElementById("cust-date").value;
+    const rawDate = document.getElementById("cust-date").value;
+    const delivery_deadline = rawDate ? rawDate : null;
     const rawNotes = document.getElementById("cust-notes").value.trim();
 
     const grouped = {};
@@ -462,12 +606,12 @@
     });
 
     if (error) {
+      isSubmittingOrder = false;
       btn.disabled = false;
       btn.textContent = "Valider la commande";
       return toast(error.message, true);
     }
 
-    // Met à jour le stock individuel de chaque goût commandé
     const updatedProducts = {};
     itemsList.forEach(item => {
       if (!item.option) return;
@@ -485,12 +629,13 @@
       await sb.from("products").update({ options: formatOptions(optsArr) }).eq("id", prodId);
     }
 
-    await sb.functions.invoke("notify-telegram", {
+    const { error: tgError } = await sb.functions.invoke("notify-telegram", {
+      headers: { apikey: SUPABASE_ANON_KEY },
       body: {
         order_id: data.order_id,
         customer_name,
         customer_phone,
-        delivery_deadline,
+        delivery_deadline: delivery_deadline || "Non précisée",
         notes: notesWithOptions,
         items: detailItems,
         total: data.total
@@ -500,14 +645,25 @@
     cart = {};
     updateCartCount();
     document.getElementById("order-form").reset();
+    isSubmittingOrder = false;
     btn.disabled = false;
     btn.textContent = "Valider la commande";
-    toast("Commande validée ! Merci.");
+
+    if (tgError) {
+      console.error(tgError);
+      toast("Commande validée, mais alerte Telegram échouée", true);
+    } else {
+      toast("Commande validée ! Merci.");
+    }
     await loadProducts();
     showView("shop");
   });
 
   async function checkAdminSession() {
+    if (!hasAdminUrlAccess()) {
+      showView("shop");
+      return;
+    }
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
       document.getElementById("admin-login-box").classList.remove("hidden");
@@ -592,29 +748,122 @@
     loadProducts();
   }
 
-  async function loadAdminOrders() {
-    const { data: orders, error } = await sb
-      .from("orders")
-      .select("*, order_items(product_name, quantity, unit_price)")
-      .order("created_at", { ascending: false });
-    if (error) return console.error(error);
-    const tbody = document.getElementById("admin-orders-body");
-    tbody.innerHTML = (orders || []).map(o => {
-      const itemsText = (o.order_items || []).map(i => `${i.product_name} x${i.quantity}`).join(", ");
-      return `
-        <tr>
-          <td>${new Date(o.created_at).toLocaleDateString("fr-FR")}</td>
-          <td><strong>${o.customer_name}</strong></td>
-          <td>${o.customer_phone}</td>
-          <td><span class="badge">${o.delivery_deadline}</span></td>
-          <td>${itemsText}</td>
-          <td>${o.notes || "-"}</td>
-        </tr>
-      `;
-    }).join("");
+  function buildOrderSummary(o) {
+    const itemsText = (o.order_items || []).map(i => `${i.product_name} x${i.quantity}`).join(", ");
+    return [
+      `Client: ${o.customer_name}`,
+      `Tél: ${o.customer_phone}`,
+      `Livraison max: ${o.delivery_deadline || "Non précisée"}`,
+      `Articles: ${itemsText || "-"}`,
+      o.notes ? `Note: ${o.notes}` : ""
+    ].filter(Boolean).join(" | ");
   }
 
-  document.getElementById("cust-date").min = new Date().toISOString().split("T")[0];
+  async function copyOrderSummary(orderId) {
+    const o = adminOrders.find(x => String(x.id) === String(orderId));
+    if (!o) return;
+    const text = buildOrderSummary(o);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Résumé copié");
+    } catch {
+      toast("Copie impossible sur ce navigateur", true);
+    }
+  }
+
+  function matchesOrderSearch(o, q) {
+    if (!q) return true;
+    const itemsText = (o.order_items || []).map(i => i.product_name).join(" ");
+    const haystack = `${o.customer_name || ""} ${o.customer_phone || ""} ${o.notes || ""} ${itemsText}`.toLowerCase();
+    return haystack.includes(q);
+  }
+
+  function renderOrdersTables() {
+    const q = (document.getElementById("order-search")?.value || "").trim().toLowerCase();
+    const filtered = adminOrders.filter(o => matchesOrderSearch(o, q));
+    const pendingOrders = filtered.filter(o => !isOrderProcessed(o));
+
+    document.getElementById("pending-count").textContent = adminOrders.filter(o => !isOrderProcessed(o)).length;
+    document.getElementById("order-sync-hint").textContent = hasDbStatusColumn
+      ? "Statuts synchronisés avec Supabase"
+      : "Statuts en cache local (ajoutez la colonne status en SQL pour multi-appareil)";
+
+    const pendingBody = document.getElementById("admin-pending-body");
+    if (pendingOrders.length === 0) {
+      pendingBody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">Aucune commande en cours.</td></tr>`;
+    } else {
+      pendingBody.innerHTML = pendingOrders.map(o => {
+        const itemsText = (o.order_items || []).map(i => `${i.product_name} x${i.quantity}`).join(", ");
+        const deadlineBadge = o.delivery_deadline ? `<span class="badge">${o.delivery_deadline}</span>` : `<span style="color:var(--muted);">Non précisée</span>`;
+        return `
+          <tr>
+            <td>${new Date(o.created_at).toLocaleDateString("fr-FR")}</td>
+            <td><strong>${o.customer_name}</strong></td>
+            <td>${o.customer_phone}</td>
+            <td>${deadlineBadge}</td>
+            <td>${itemsText}</td>
+            <td>${o.notes || "-"}</td>
+            <td>
+              <div class="action-stack">
+                <button class="btn-primary" onclick="setOrderStatus('${o.id}', 'processed')">Marquer traitée</button>
+                <button class="btn-secondary" onclick="copyOrderSummary('${o.id}')">Copier résumé</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    const ordersBody = document.getElementById("admin-orders-body");
+    if (filtered.length === 0) {
+      ordersBody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">Aucune commande trouvée.</td></tr>`;
+    } else {
+      ordersBody.innerHTML = filtered.map(o => {
+        const itemsText = (o.order_items || []).map(i => `${i.product_name} x${i.quantity}`).join(", ");
+        const deadlineBadge = o.delivery_deadline ? `<span class="badge">${o.delivery_deadline}</span>` : `<span style="color:var(--muted);">Non précisée</span>`;
+        const processed = isOrderProcessed(o);
+        const statusBadge = processed
+          ? `<span class="badge">Traitée</span>`
+          : `<span class="badge-pending">En cours</span>`;
+        return `
+          <tr>
+            <td>${new Date(o.created_at).toLocaleDateString("fr-FR")}</td>
+            <td><strong>${o.customer_name}</strong></td>
+            <td>${o.customer_phone}</td>
+            <td>${deadlineBadge}</td>
+            <td>${itemsText}</td>
+            <td>${o.notes || "-"}</td>
+            <td>
+              <div class="action-stack">
+                ${statusBadge}
+                <button class="btn-secondary" onclick="setOrderStatus('${o.id}', '${processed ? "pending" : "processed"}')">
+                  ${processed ? "Remettre en cours" : "Marquer traitée"}
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+  }
+
+  async function loadAdminOrders() {
+    const { data, error } = await sb
+      .from("orders")
+      .select("*, order_items(*)")
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.error(error);
+      return toast("Impossible de charger les commandes", true);
+    }
+    adminOrders = data || [];
+    if (adminOrders.length > 0 && !("status" in adminOrders[0])) {
+      hasDbStatusColumn = false;
+    }
+    renderOrdersTables();
+  }
+
+  applyAdminVisibility();
   loadProducts();
 </script>
 </body>
