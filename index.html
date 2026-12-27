@@ -14,6 +14,7 @@
       --muted: #9ca3af;
       --accent: #22c55e;
       --accent-hover: #16a34a;
+      --warning: #f59e0b;
       --danger: #ef4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
@@ -73,9 +74,21 @@
       background: rgba(239, 68, 68, 0.92); color: #fff;
       font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 6px;
     }
+    .low-ribbon {
+      position: absolute; top: 0.6rem; right: 0.6rem;
+      background: rgba(245, 158, 11, 0.95); color: #1c1917;
+      font-size: 0.72rem; font-weight: 800; padding: 0.25rem 0.6rem; border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
+    .low-badge-inline {
+      display: inline-block; background: rgba(245, 158, 11, 0.16); color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      font-size: 0.76rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 6px;
+      margin-top: 0.35rem;
+    }
     .price { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
     .stock { font-size: 0.85rem; color: var(--muted); }
-    .stock.low { color: #f59e0b; }
+    .stock.low { color: #fbbf24; font-weight: 600; }
     .stock.out { color: var(--danger); font-weight: 600; }
     input, textarea, select {
       width: 100%; max-width: 100%; padding: 0.65rem 0.8rem; border-radius: 8px;
@@ -335,6 +348,7 @@
   const SUPABASE_URL = "https://qfsgjxcrvontfmmnotxg.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_irdbTq3wHvRE0PrEDj7DQA_SGKms8ia";
   const ADMIN_ACCESS_KEY = "vrainegro31";
+  const LOW_STOCK_THRESHOLD = 5;
 
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -511,6 +525,26 @@
     return Math.max(0, Number(prod.stock) || 0);
   }
 
+  function onFlavorChange(productId) {
+    const prod = products.find(p => p.id === productId);
+    const badgeEl = document.getElementById("flavor-low-" + productId);
+    const selEl = document.getElementById("opt-" + productId);
+    if (!prod || !badgeEl || !selEl) return;
+
+    const chosen = selEl.value;
+    if (!chosen) {
+      badgeEl.classList.add("hidden");
+      return;
+    }
+    const st = getAvailableStockForItem(prod, chosen);
+    if (st > 0 && st <= LOW_STOCK_THRESHOLD) {
+      badgeEl.textContent = `Derniers exemplaires ! (${st} restant${st > 1 ? "s" : ""})`;
+      badgeEl.classList.remove("hidden");
+    } else {
+      badgeEl.classList.add("hidden");
+    }
+  }
+
   function toast(msg, isError = false) {
     const el = document.getElementById("toast");
     el.textContent = msg;
@@ -627,7 +661,8 @@
         ? opts.reduce((s, o) => s + o.stock, 0)
         : p.stock;
 
-      const stockClass = allOut ? "out" : effectiveStock <= 3 ? "low" : "";
+      const isLowStock = !allOut && effectiveStock <= LOW_STOCK_THRESHOLD;
+      const stockClass = allOut ? "out" : isLowStock ? "low" : "";
       const stockText = allOut
         ? "Rupture de stock"
         : hasOptions
@@ -637,15 +672,22 @@
       const selectHtml = hasOptions
         ? `<div style="margin-top:0.2rem;">
              <label style="font-size:0.78rem; margin-bottom:0.25rem;">Choisis ton goût :</label>
-             <select id="opt-${p.id}">
+             <select id="opt-${p.id}" onchange="onFlavorChange('${p.id}')">
                <option value="" disabled selected>-- Sélectionner un goût --</option>
                ${opts.map(o => {
                  const isOut = o.stock <= 0;
+                 const isOptLow = !isOut && o.stock <= LOW_STOCK_THRESHOLD;
+                 const statusLabel = isOut
+                   ? "— (Rupture de stock)"
+                   : isOptLow
+                     ? `(${o.stock} dispo — Derniers exemplaires !)`
+                     : `(${o.stock} dispo)`;
                  return `<option value="${escapeAttr(o.name)}" ${isOut ? "disabled" : ""}>
-                   ${escapeHtml(o.name)} ${isOut ? "— (Rupture de stock)" : `(${o.stock} dispo)`}
+                   ${escapeHtml(o.name)} ${statusLabel}
                  </option>`;
                }).join("")}
              </select>
+             <div id="flavor-low-${p.id}" class="low-badge-inline hidden"></div>
            </div>`
         : "";
 
@@ -653,8 +695,11 @@
         ? `<div class="card-media">
              <img src="${escapeAttr(p.image_url)}" alt="${escapeAttr(p.name)}" />
              ${allOut ? `<span class="out-ribbon">Rupture</span>` : ""}
+             ${isLowStock ? `<span class="low-ribbon">Derniers exemplaires !</span>` : ""}
            </div>`
-        : (allOut ? `<div><span class="badge-pending">Rupture</span></div>` : "");
+        : (allOut
+            ? `<div><span class="badge-pending">Rupture</span></div>`
+            : (isLowStock ? `<div><span class="low-badge-inline">Derniers exemplaires !</span></div>` : ""));
 
       return `
         <div class="card">
