@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>shop2pinche — Boutique</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #181b22;
+      --border: #2a2f3a;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--card);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .logo { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px; color: var(--accent); }
+    .nav-btns { display: flex; gap: 0.75rem; align-items: center; }
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 0.6rem 1rem;
+      font-weight: 600; font-size: 0.9rem; transition: 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: #052e16; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { background: #374151; color: #9ca3af; cursor: not-allowed; }
+    .btn-secondary { background: var(--border); color: var(--text); }
+    .btn-secondary:hover { background: #374151; }
+    .btn-danger { background: var(--danger); color: white; }
+    main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1.25rem; margin-top: 1rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem;
+    }
+    .card img { width: 100%; height: 170px; object-fit: cover; border-radius: 8px; background: #222; }
+    .price { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
+    .stock { font-size: 0.85rem; color: var(--muted); }
+    .stock.low { color: #f59e0b; }
+    .stock.out { color: var(--danger); font-weight: 600; }
+    input, textarea, select {
+      width: 100%; padding: 0.65rem 0.8rem; border-radius: 8px;
+      border: 1px solid var(--border); background: #0b0d11; color: var(--text); font-size: 0.92rem;
+    }
+    select option:disabled { color: #6b7280; background: #181b22; }
+    label { font-size: 0.85rem; color: var(--muted); display: block; margin-bottom: 0.3rem; }
+    .field { margin-bottom: 0.9rem; }
+    .hidden { display: none !important; }
+    .cart-panel, .admin-panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1.25rem; margin-top: 1.5rem;
+    }
+    .cart-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.6rem 0; border-bottom: 1px solid var(--border);
+    }
+    .qty-controls { display: flex; gap: 0.5rem; align-items: center; }
+    .toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem; padding: 0.9rem 1.2rem;
+      border-radius: 10px; background: var(--accent); color: #052e16; font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4); z-index: 100;
+    }
+    .toast.error { background: var(--danger); color: white; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); }
+    .badge { padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; background: #1e3a2f; color: var(--accent); }
+    .flavor-hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">shop2pinche</div>
+  <div class="nav-btns">
+    <button class="btn-secondary" onclick="showView('shop')">Boutique</button>
+    <button class="btn-primary" onclick="showView('cart')">Panier (<span id="cart-count">0</span>)</button>
+    <button class="btn-secondary" onclick="showView('admin')">Admin</button>
+  </div>
+</header>
+
+<main>
+  <!-- BOUTIQUE -->
+  <section id="view-shop">
+    <h2>Nos produits</h2>
+    <p style="color:var(--muted); margin-top:0.3rem; font-size:0.9rem;">Commandez sans créer de compte. Les stocks sont mis à jour en temps réel.</p>
+    <div id="products-grid" class="grid"></div>
+  </section>
+
+  <!-- PANIER & COMMANDE -->
+  <section id="view-cart" class="hidden">
+    <div class="cart-panel">
+      <h2>Votre panier</h2>
+      <div id="cart-items" style="margin: 1rem 0;"></div>
+      <div style="font-size:1.25rem; font-weight:700; margin-bottom:1.25rem;">
+        Total : <span id="cart-total">0.00</span> €
+      </div>
+
+      <form id="order-form">
+        <div class="field">
+          <label>Votre nom complet *</label>
+          <input type="text" id="cust-name" required placeholder="Ex : Lucas Martin" />
+        </div>
+        <div class="field">
+          <label>Numéro de téléphone *</label>
+          <input type="tel" id="cust-phone" required placeholder="Ex : 06 12 34 56 78" />
+        </div>
+        <div class="field">
+          <label>Jour maximum de livraison souhaité *</label>
+          <input type="date" id="cust-date" required />
+        </div>
+        <div class="field">
+          <label>Note / Adresse / Précisions (optionnel)</label>
+          <textarea id="cust-notes" rows="2" placeholder="Indiquez une précision pour la livraison..."></textarea>
+        </div>
+        <button type="submit" id="submit-order-btn" class="btn-primary" style="width:100%; padding:0.85rem; font-size:1rem;">
+          Valider la commande
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="view-admin" class="hidden">
+    <div id="admin-login-box" class="admin-panel" style="max-width:420px; margin:2rem auto;">
+      <h2>Connexion Admin</h2>
+      <form id="admin-login-form" style="margin-top:1rem;">
+        <div class="field">
+          <label>Email</label>
+          <input type="email" id="admin-email" required />
+        </div>
+        <div class="field">
+          <label>Mot de passe</label>
+          <input type="password" id="admin-password" required />
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;">Se connecter</button>
+      </form>
+    </div>
+
+    <div id="admin-dashboard" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Panneau Admin — shop2pinche</h2>
+        <button class="btn-secondary" onclick="logoutAdmin()">Déconnexion</button>
+      </div>
+
+      <!-- Ajouter un produit -->
+      <div class="admin-panel">
+        <h3>Ajouter un produit</h3>
+        <form id="add-product-form" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0.75rem; margin-top:0.75rem;">
+          <input type="text" id="prod-name" placeholder="Nom du produit" required />
+          <input type="number" step="0.01" id="prod-price" placeholder="Prix (€)" required />
+          <input type="number" id="prod-stock" placeholder="Stock global" required />
+          <input type="url" id="prod-img" placeholder="URL de l'image (optionnel)" />
+          <input type="text" id="prod-desc" placeholder="Description courte" />
+          <button type="submit" class="btn-primary">+ Ajouter</button>
+          <textarea id="prod-options" rows="2" style="grid-column: 1 / -1;" placeholder="Goûts et stock par goût (ex: Cherimoya Grapefruit Berries 🍈🍊🫐:5, JNR VC Boost ⚡:3, Mi Amor ❤️:0)"></textarea>
+        </form>
+        <p class="flavor-hint">Mets <b>:0</b> après un goût pour qu'il soit affiché mais impossible à sélectionner (en rupture).</p>
+      </div>
+
+      <!-- Gérer les stocks -->
+      <div class="admin-panel">
+        <h3>Gestion des stocks en temps réel</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Produit</th><th>Prix</th><th>Goûts (Goût:Stock)</th><th>Stock total</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="admin-products-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Liste des commandes -->
+      <div class="admin-panel">
+        <h3>Commandes reçues</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Client</th><th>Tél</th><th>Livraison max</th><th>Articles</th><th>Note</th></tr>
+            </thead>
+            <tbody id="admin-orders-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  const SUPABASE_URL = "https://qfsgjxcrvontfmmnotxg.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_irdbTq3wHvRE0PrEDj7DQA_SGKms8ia";
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let products = [];
+  let cart = {}; // key: productId::option -> { product_id, option, quantity }
+
+  // Transforme "Goût A:5, Goût B:0" en [{ name: "Goût A", stock: 5 }, { name: "Goût B", stock: 0 }]
+  function parseOptions(optionsStr, fallbackStock = 0) {
+    if (!optionsStr || !optionsStr.trim()) return [];
+    return optionsStr.split(",").map(raw => {
+      const part = raw.trim();
+      if (!part) return null;
+      const lastColon = part.lastIndexOf(":");
+      if (lastColon !== -1) {
+        const name = part.slice(0, lastColon).trim();
+        const st = parseInt(part.slice(lastColon + 1).trim(), 10);
+        return { name, stock: isNaN(st) ? fallbackStock : Math.max(0, st) };
+      }
+      return { name: part, stock: fallbackStock };
+    }).filter(Boolean);
+  }
+
+  function formatOptions(optsArr) {
+    return optsArr.map(o => `${o.name}:${o.stock}`).join(", ");
+  }
+
+  function toast(msg, isError = false) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = isError ? "toast error" : "toast";
+    setTimeout(() => el.classList.add("hidden"), 3500);
+  }
+
+  function showView(name) {
+    ["shop", "cart", "admin"].forEach(v => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
+    });
+    if (name === "cart") renderCart();
+    if (name === "admin") checkAdminSession();
+  }
+
+  async function loadProducts() {
+    const { data, error } = await sb.from("products").select("*").order("created_at", { ascending: false });
+    if (error) return console.error(error);
+    products = data || [];
+    renderProducts();
+    if (!document.getElementById("admin-dashboard").classList.contains("hidden")) {
+      renderAdminProducts();
+    }
+  }
+
+  sb.channel("products-realtime")
+    .on("postgres_changes", { event: "*", schema: "public", table: "products" }, () => {
+      loadProducts();
+    })
+    .subscribe();
+
+  function renderProducts() {
+    const grid = document.getElementById("products-grid");
+    const active = products.filter(p => p.active);
+    if (active.length === 0) {
+      grid.innerHTML = `<p style="color:var(--muted);">Aucun produit disponible pour le moment.</p>`;
+      return;
+    }
+    grid.innerHTML = active.map(p => {
+      const opts = parseOptions(p.options, p.stock);
+      const hasOptions = opts.length > 0;
+      const availableOpts = opts.filter(o => o.stock > 0);
+      const allOut = hasOptions ? availableOpts.length === 0 : p.stock === 0;
+
+      const effectiveStock = hasOptions
+        ? opts.reduce((s, o) => s + o.stock, 0)
+        : p.stock;
+
+      const stockClass = allOut ? "out" : effectiveStock <= 3 ? "low" : "";
+      const stockText = allOut ? "Rupture de stock" : `Stock total : ${effectiveStock}`;
+
+      const selectHtml = hasOptions
+        ? `<div style="margin-top:0.2rem;">
+             <label style="font-size:0.78rem; margin-bottom:0.25rem;">Choisis ton goût :</label>
+             <select id="opt-${p.id}">
+               <option value="" disabled selected>-- Sélectionner un goût --</option>
+               ${opts.map(o => {
+                 const isOut = o.stock <= 0;
+                 const safeVal = o.name.replace(/"/g, "&quot;");
+                 return `<option value="${safeVal}" ${isOut ? "disabled" : ""}>
+                   ${o.name} ${isOut ? "— (Rupture de stock)" : `(${o.stock} dispo)`}
+                 </option>`;
+               }).join("")}
+             </select>
+           </div>`
+        : "";
+
+      return `
+        <div class="card">
+          ${p.image_url ? `<img src="${p.image_url}" alt="${p.name}" />` : ""}
+          <h3>${p.name}</h3>
+          <p style="color:var(--muted); font-size:0.88rem;">${p.description || ""}</p>
+          <div class="price">${Number(p.price).toFixed(2)} €</div>
+          <div class="stock ${stockClass}">${stockText}</div>
+          ${selectHtml}
+          <button class="btn-primary" ${allOut ? "disabled" : ""} onclick="addToCart('${p.id}')">
+            ${allOut ? "Indisponible" : "Ajouter au panier"}
+          </button>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function addToCart(productId) {
+    const prod = products.find(p => p.id === productId);
+    if (!prod) return;
+
+    const opts = parseOptions(prod.options, prod.stock);
+    let chosenOption = "";
+
+    if (opts.length > 0) {
+      const optEl = document.getElementById("opt-" + productId);
+      chosenOption = optEl ? optEl.value : "";
+      if (!chosenOption) {
+        return toast("Choisis un goût disponible dans le menu !", true);
+      }
+      const optObj = opts.find(o => o.name === chosenOption);
+      if (!optObj || optObj.stock <= 0) {
+        return toast("Ce goût est en rupture de stock", true);
+      }
+      const cartKey = `${productId}::${chosenOption}`;
+      const currentInCart = cart[cartKey] ? cart[cartKey].quantity : 0;
+      if (currentInCart >= optObj.stock) {
+        return toast(`Stock max atteint pour ${chosenOption}`, true);
+      }
+      if (!cart[cartKey]) {
+        cart[cartKey] = { product_id: productId, option: chosenOption, quantity: 1 };
+      } else {
+        cart[cartKey].quantity += 1;
+      }
+    } else {
+      const cartKey = productId;
+      const currentQty = cart[cartKey] ? cart[cartKey].quantity : 0;
+      if (currentQty >= prod.stock) {
+        return toast("Stock maximum atteint pour ce produit", true);
+      }
+      if (!cart[cartKey]) {
+        cart[cartKey] = { product_id: productId, option: "", quantity: 1 };
+      } else {
+        cart[cartKey].quantity += 1;
+      }
+    }
+
+    updateCartCount();
+    const label = chosenOption ? `${prod.name} (${chosenOption})` : prod.name;
+    toast(`${label} ajouté au panier`);
+  }
+
+  function changeCartQty(cartKey, delta) {
+    const item = cart[cartKey];
+    if (!item) return;
+    const prod = products.find(p => p.id === item.product_id);
+    if (!prod) return;
+
+    const next = item.quantity + delta;
+    if (next <= 0) {
+      delete cart[cartKey];
+    } else {
+      if (item.option) {
+        const opts = parseOptions(prod.options, prod.stock);
+        const optObj = opts.find(o => o.name === item.option);
+        if (delta > 0 && optObj && next > optObj.stock) {
+          return toast("Stock insuffisant pour ce goût", true);
+        }
+      } else if (delta > 0 && next > prod.stock) {
+        return toast("Stock insuffisant", true);
+      }
+      item.quantity = next;
+    }
+    updateCartCount();
+    renderCart();
+  }
+
+  function updateCartCount() {
+    const totalQty = Object.values(cart).reduce((a, b) => a + b.quantity, 0);
+    document.getElementById("cart-count").textContent = totalQty;
+  }
+
+  function renderCart() {
+    const container = document.getElementById("cart-items");
+    const keys = Object.keys(cart);
+    if (keys.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted);">Votre panier est vide.</p>`;
+      document.getElementById("cart-total").textContent = "0.00";
+      return;
+    }
+    let total = 0;
+    container.innerHTML = keys.map(key => {
+      const item = cart[key];
+      const p = products.find(x => x.id === item.product_id);
+      if (!p) return "";
+      const sub = p.price * item.quantity;
+      total += sub;
+      const optBadge = item.option ? `<span class="badge" style="margin-left:0.4rem;">${item.option}</span>` : "";
+      const safeKey = key.replace(/'/g, "\\'");
+      return `
+        <div class="cart-row">
+          <div>
+            <strong>${p.name}</strong>${optBadge}<br/>
+            <span style="color:var(--muted); font-size:0.85rem;">${Number(p.price).toFixed(2)} € / unité</span>
+          </div>
+          <div class="qty-controls">
+            <button class="btn-secondary" onclick="changeCartQty('${safeKey}', -1)">-</button>
+            <span>${item.quantity}</span>
+            <button class="btn-secondary" onclick="changeCartQty('${safeKey}', 1)">+</button>
+            <strong style="margin-left:0.5rem;">${sub.toFixed(2)} €</strong>
+          </div>
+        </div>
+      `;
+    }).join("");
+    document.getElementById("cart-total").textContent = total.toFixed(2);
+  }
+
+  document.getElementById("order-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const itemsList = Object.values(cart);
+    if (itemsList.length === 0) return toast("Votre panier est vide", true);
+
+    const btn = document.getElementById("submit-order-btn");
+    btn.disabled = true;
+    btn.textContent = "Envoi en cours...";
+
+    const customer_name = document.getElementById("cust-name").value.trim();
+    const customer_phone = document.getElementById("cust-phone").value.trim();
+    const delivery_deadline = document.getElementById("cust-date").value;
+    const rawNotes = document.getElementById("cust-notes").value.trim();
+
+    const grouped = {};
+    const detailItems = [];
+    const optionsSummary = [];
+
+    itemsList.forEach(item => {
+      const p = products.find(x => x.id === item.product_id);
+      if (!p) return;
+      grouped[item.product_id] = (grouped[item.product_id] || 0) + item.quantity;
+      const displayName = item.option ? `${p.name} (${item.option})` : p.name;
+      detailItems.push({ name: displayName, price: p.price, quantity: item.quantity });
+      if (item.option) {
+        optionsSummary.push(`${displayName} x${item.quantity}`);
+      }
+    });
+
+    const p_items = Object.keys(grouped).map(id => ({ product_id: id, quantity: grouped[id] }));
+    const notesWithOptions = optionsSummary.length > 0
+      ? `Goûts : ${optionsSummary.join(", ")}${rawNotes ? " | Note : " + rawNotes : ""}`
+      : rawNotes;
+
+    const { data, error } = await sb.rpc("place_order", {
+      p_customer_name: customer_name,
+      p_customer_phone: customer_phone,
+      p_delivery_deadline: delivery_deadline,
+      p_notes: notesWithOptions,
+      p_items
+    });
+
+    if (error) {
+      btn.disabled = false;
+      btn.textContent = "Valider la commande";
+      return toast(error.message, true);
+    }
+
+    // Met à jour le stock individuel de chaque goût commandé
+    const updatedProducts = {};
+    itemsList.forEach(item => {
+      if (!item.option) return;
+      if (!updatedProducts[item.product_id]) {
+        const p = products.find(x => x.id === item.product_id);
+        if (p && p.options) updatedProducts[item.product_id] = parseOptions(p.options, p.stock);
+      }
+      const arr = updatedProducts[item.product_id];
+      if (arr) {
+        const optObj = arr.find(o => o.name === item.option);
+        if (optObj) optObj.stock = Math.max(0, optObj.stock - item.quantity);
+      }
+    });
+    for (const [prodId, optsArr] of Object.entries(updatedProducts)) {
+      await sb.from("products").update({ options: formatOptions(optsArr) }).eq("id", prodId);
+    }
+
+    await sb.functions.invoke("notify-telegram", {
+      body: {
+        order_id: data.order_id,
+        customer_name,
+        customer_phone,
+        delivery_deadline,
+        notes: notesWithOptions,
+        items: detailItems,
+        total: data.total
+      }
+    });
+
+    cart = {};
+    updateCartCount();
+    document.getElementById("order-form").reset();
+    btn.disabled = false;
+    btn.textContent = "Valider la commande";
+    toast("Commande validée ! Merci.");
+    await loadProducts();
+    showView("shop");
+  });
+
+  async function checkAdminSession() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+      document.getElementById("admin-login-box").classList.remove("hidden");
+      document.getElementById("admin-dashboard").classList.add("hidden");
+      return;
+    }
+    const { data: isAdmin } = await sb.from("admin_users").select("user_id").eq("user_id", session.user.id).maybeSingle();
+    if (!isAdmin) {
+      toast("Ce compte n'est pas administrateur", true);
+      await sb.auth.signOut();
+      return;
+    }
+    document.getElementById("admin-login-box").classList.add("hidden");
+    document.getElementById("admin-dashboard").classList.remove("hidden");
+    renderAdminProducts();
+    loadAdminOrders();
+  }
+
+  document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("admin-email").value.trim();
+    const password = document.getElementById("admin-password").value;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return toast(error.message, true);
+    checkAdminSession();
+  });
+
+  async function logoutAdmin() {
+    await sb.auth.signOut();
+    checkAdminSession();
+  }
+
+  document.getElementById("add-product-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("prod-name").value.trim();
+    const price = parseFloat(document.getElementById("prod-price").value);
+    const stock = parseInt(document.getElementById("prod-stock").value, 10);
+    const image_url = document.getElementById("prod-img").value.trim() || null;
+    const description = document.getElementById("prod-desc").value.trim();
+    const options = document.getElementById("prod-options").value.trim() || null;
+
+    const { error } = await sb.from("products").insert([{ name, price, stock, image_url, description, options, active: true }]);
+    if (error) return toast(error.message, true);
+    document.getElementById("add-product-form").reset();
+    toast("Produit ajouté !");
+    loadProducts();
+  });
+
+  function renderAdminProducts() {
+    const tbody = document.getElementById("admin-products-body");
+    tbody.innerHTML = products.map(p => `
+      <tr>
+        <td><strong>${p.name}</strong></td>
+        <td>${Number(p.price).toFixed(2)} €</td>
+        <td style="min-width:260px;">
+          <textarea rows="3" id="opts-edit-${p.id}" style="font-size:0.82rem;">${p.options || ""}</textarea>
+        </td>
+        <td>
+          <input type="number" min="0" value="${p.stock}" style="width:75px;" id="stock-${p.id}" />
+        </td>
+        <td style="display:flex; flex-direction:column; gap:0.4rem;">
+          <button class="btn-primary" onclick="updateStock('${p.id}')">Enregistrer</button>
+          <button class="btn-danger" onclick="deleteProduct('${p.id}')">Suppr.</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function updateStock(id) {
+    const val = parseInt(document.getElementById("stock-" + id).value, 10);
+    const optsVal = document.getElementById("opts-edit-" + id).value.trim() || null;
+    const { error } = await sb.from("products").update({ stock: val, options: optsVal }).eq("id", id);
+    if (error) return toast(error.message, true);
+    toast("Stock et goûts mis à jour en temps réel !");
+  }
+
+  async function deleteProduct(id) {
+    if (!confirm("Supprimer ce produit ?")) return;
+    const { error } = await sb.from("products").delete().eq("id", id);
+    if (error) return toast(error.message, true);
+    toast("Produit supprimé");
+    loadProducts();
+  }
+
+  async function loadAdminOrders() {
+    const { data: orders, error } = await sb
+      .from("orders")
+      .select("*, order_items(product_name, quantity, unit_price)")
+      .order("created_at", { ascending: false });
+    if (error) return console.error(error);
+    const tbody = document.getElementById("admin-orders-body");
+    tbody.innerHTML = (orders || []).map(o => {
+      const itemsText = (o.order_items || []).map(i => `${i.product_name} x${i.quantity}`).join(", ");
+      return `
+        <tr>
+          <td>${new Date(o.created_at).toLocaleDateString("fr-FR")}</td>
+          <td><strong>${o.customer_name}</strong></td>
+          <td>${o.customer_phone}</td>
+          <td><span class="badge">${o.delivery_deadline}</span></td>
+          <td>${itemsText}</td>
+          <td>${o.notes || "-"}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("cust-date").min = new Date().toISOString().split("T")[0];
+  loadProducts();
+</script>
+</body>
+</html>
