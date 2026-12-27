@@ -125,14 +125,6 @@
           <label>Numéro de téléphone *</label>
           <input type="tel" id="cust-phone" required placeholder="Ex : 06 12 34 56 78" />
         </div>
-        <div class="field">
-          <label>Jour maximum de livraison souhaité (facultatif)</label>
-          <input type="date" id="cust-date" />
-        </div>
-        <div class="field">
-          <label>Note / Adresse / Précisions (optionnel)</label>
-          <textarea id="cust-notes" rows="2" placeholder="Indiquez une précision pour la livraison..."></textarea>
-        </div>
         <button type="submit" id="submit-order-btn" class="btn-primary" style="width:100%; padding:0.85rem; font-size:1rem;">
           Valider la commande
         </button>
@@ -248,7 +240,7 @@
 <script>
   const SUPABASE_URL = "https://qfsgjxcrvontfmmnotxg.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_irdbTq3wHvRE0PrEDj7DQA_SGKms8ia";
-  const ADMIN_ACCESS_KEY = "vrainegro31"; // Change ce code par le tien
+  const ADMIN_ACCESS_KEY = "vrainegro31";
 
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -573,10 +565,7 @@
     btn.disabled = true;
     btn.textContent = "Envoi en cours...";
 
-    const rawDate = document.getElementById("cust-date").value;
-    const delivery_deadline = rawDate ? rawDate : null;
-    const rawNotes = document.getElementById("cust-notes").value.trim();
-
+    const delivery_deadline = null;
     const grouped = {};
     const detailItems = [];
     const optionsSummary = [];
@@ -594,8 +583,8 @@
 
     const p_items = Object.keys(grouped).map(id => ({ product_id: id, quantity: grouped[id] }));
     const notesWithOptions = optionsSummary.length > 0
-      ? `Goûts : ${optionsSummary.join(", ")}${rawNotes ? " | Note : " + rawNotes : ""}`
-      : rawNotes;
+      ? `Goûts : ${optionsSummary.join(", ")}`
+      : "";
 
     const { data, error } = await sb.rpc("place_order", {
       p_customer_name: customer_name,
@@ -635,7 +624,7 @@
         order_id: data.order_id,
         customer_name,
         customer_phone,
-        delivery_deadline: delivery_deadline || "Non précisée",
+        delivery_deadline: "Non précisée",
         notes: notesWithOptions,
         items: detailItems,
         total: data.total
